@@ -75,6 +75,7 @@ import {
 	N8nText,
 	N8nTooltip,
 } from '@n8n/design-system';
+import { ElSwitch } from 'element-plus';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
 import { useSchemaPreviewStore } from '@/stores/schemaPreview.store';
@@ -150,6 +151,7 @@ type Props = {
 	disableAiContent?: boolean;
 	collapsingTableColumnName: string | null;
 	truncateLimit?: number;
+	hasStateFilterData?: boolean;
 };
 
 const props = withDefaults(defineProps<Props>(), {
@@ -175,6 +177,7 @@ const props = withDefaults(defineProps<Props>(), {
 	tableHeaderBgColor: 'base',
 	workflowExecution: undefined,
 	disableAiContent: false,
+	hasStateFilterData: false,
 });
 
 defineSlots<{
@@ -216,6 +219,10 @@ const emit = defineEmits<{
 const connectionType = ref<NodeConnectionType>(NodeConnectionTypes.Main);
 const dataSize = ref(0);
 const showData = ref(false);
+
+// A switch between before / after state
+const showAfterState = ref<boolean>(true);
+
 const userEnabledShowData = ref(false);
 const outputIndex = ref(0);
 const binaryDataDisplayData = ref<IBinaryData | null>(null);
@@ -1207,12 +1214,27 @@ function getPinDataOrLiveData(data: INodeExecutionData[]): INodeExecutionData[] 
 }
 
 function getFilteredData(data: INodeExecutionData[]): INodeExecutionData[] {
-	if (!search.value || isSchemaView.value) {
-		return data;
+	let filteredData = data;
+
+	// Apply n8nState filtering and remove the n8nState field
+	if (props.hasStateFilterData) {
+		const targetState = showAfterState.value ? 'after' : 'before';
+		filteredData = filteredData.reduce<typeof filteredData>((acc, item) => {
+			if (item.json.n8nState !== targetState) return acc;
+
+			const { n8nState: _, ...json } = item.json;
+			acc.push({ ...item, json });
+			return acc;
+		}, []);
 	}
 
-	currentPage.value = 1;
-	return data.filter(({ json }) => searchInObject(json, search.value));
+	// Apply search filtering
+	if (search.value && !isSchemaView.value) {
+		currentPage.value = 1;
+		filteredData = filteredData.filter(({ json }) => searchInObject(json, search.value));
+	}
+
+	return filteredData;
 }
 
 function getDataCount(
@@ -1630,6 +1652,15 @@ defineExpose({ enterEditMode });
 				<slot v-if="inputSelectLocation === 'items'" name="input-select"></slot>
 
 				<RunDataItemCount v-bind="itemsCountProps" />
+				<div v-if="hasStateFilterData" :class="$style.stateFilter">
+					<span :class="$style.stateFilterLabel">Before</span>
+					<ElSwitch
+						v-model="showAfterState"
+						data-test-id="state-filter-toggle"
+						:class="$style.stateFilterSwitch"
+					/>
+					<span :class="$style.stateFilterLabel">After</span>
+				</div>
 				<ViewSubExecution
 					v-if="activeTaskMetadata && !(paneType === 'input' && hasInputOverwrite)"
 					:task-metadata="activeTaskMetadata"
@@ -2083,6 +2114,24 @@ defineExpose({ enterEditMode });
 
 .ndv-v2 .itemsCount {
 	padding-left: var(--spacing-xs);
+}
+
+.stateFilter {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-3xs);
+	font-size: var(--font-size-2xs);
+}
+
+.stateFilterLabel {
+	color: var(--color-text-light);
+	font-size: var(--font-size-2xs);
+	white-space: nowrap;
+}
+
+.stateFilterSwitch {
+	--el-switch-on-color: var(--color-primary);
+	--el-switch-off-color: var(--color-foreground-base);
 }
 
 .inputSelect {

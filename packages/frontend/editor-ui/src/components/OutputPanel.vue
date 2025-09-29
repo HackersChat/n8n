@@ -126,13 +126,12 @@ const hasAiMetadata = computed(() => {
 	return false;
 });
 
-const hasError = computed(() =>
-	Boolean(
-		workflowRunData.value &&
-			node.value &&
-			workflowRunData.value[node.value.name]?.[props.runIndex]?.error,
-	),
-);
+const currentNodeRunData = computed(() => {
+	if (!workflowRunData.value || !node.value?.name) return undefined;
+	return workflowRunData.value[node.value.name]?.[props.runIndex];
+});
+
+const hasError = computed(() => Boolean(currentNodeRunData.value?.error));
 
 // Determine the initial output mode to logs if the node has an error and the logs are available
 const defaultOutputMode = computed<OutputType>(() => {
@@ -227,6 +226,13 @@ const isNDVV2 = computed(() =>
 	),
 );
 
+const hasStateFilterData = computed(() => {
+	if (!currentNodeRunData.value?.data) return false;
+
+	const data = currentNodeRunData.value.data.main?.[0] ?? [];
+	return data.some(({ json }) => json.n8nState !== undefined);
+});
+
 // Methods
 
 const insertTestData = () => {
@@ -317,6 +323,7 @@ function handleChangeCollapsingColumn(columnName: string | null) {
 		:display-mode="displayMode"
 		:disable-ai-content="true"
 		:collapsing-table-column-name="collapsingColumnName"
+		:has-state-filter-data="hasStateFilterData"
 		data-test-id="ndv-output-panel"
 		@activate-pane="activatePane"
 		@run-change="onRunIndexChange"
